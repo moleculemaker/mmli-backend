@@ -4,8 +4,10 @@ kind: ServiceAccount
 metadata:
   name: {{ .Release.Name }}-foreman
 ---
+# Jobs run in the release's own namespace (get_namespace() in app/services/kubejob_service.py
+# reads the service account's namespace), so a Role is enough.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: Role
 metadata:
   name: {{ .Release.Name }}-foreman
 rules:
@@ -17,11 +19,11 @@ rules:
     verbs: ["get", "list", "watch", "create", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: RoleBinding
 metadata:
   name: {{ .Release.Name }}-foreman
 roleRef:
-  kind: ClusterRole
+  kind: Role
   name: {{ .Release.Name }}-foreman
   apiGroup: rbac.authorization.k8s.io
 subjects:
