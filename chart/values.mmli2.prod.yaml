@@ -7,7 +7,7 @@ ingress:
   annotations:
     kubernetes.io/tls-acme: "true"
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: alphasynthesis-oauth2-proxy-cors-header@kubernetescrd
 
 analyzeIngress:
   hostname: mmli.fastapi.mmli2.ncsa.illinois.edu
@@ -15,7 +15,7 @@ analyzeIngress:
   annotations:
     kubernetes.io/tls-acme: "true"
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd,alphasynthesis-chemscraper-analyze-ip-ratelimit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: alphasynthesis-oauth2-proxy-cors-header@kubernetescrd,alphasynthesis-chemscraper-analyze-ip-ratelimit@kubernetescrd
 
 config:
   minio:
@@ -298,14 +298,14 @@ minio:
     annotations:
       kubernetes.io/tls-acme: "true"
       traefik.ingress.kubernetes.io/router.tls: "true"
-      traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
+      traefik.ingress.kubernetes.io/router.middlewares: alphasynthesis-oauth2-proxy-cors-header@kubernetescrd
   ingress:
     tls: true
     hostname: minio.mmli.fastapi.mmli2.ncsa.illinois.edu
     annotations:
       kubernetes.io/tls-acme: "true"
       traefik.ingress.kubernetes.io/router.tls: "true"
-      traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
+      traefik.ingress.kubernetes.io/router.middlewares: alphasynthesis-oauth2-proxy-cors-header@kubernetescrd
   global:
     storageClass: csi-cinder-sc-retain
   auth:
