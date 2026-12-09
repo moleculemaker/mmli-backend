@@ -5,7 +5,6 @@ ingress:
   hostname: mmli.fastapi.mmli2.ncsa.illinois.edu
   tls: true
   annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-production
     kubernetes.io/tls-acme: "true"
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
@@ -14,7 +13,6 @@ analyzeIngress:
   hostname: mmli.fastapi.mmli2.ncsa.illinois.edu
   tls: true
   annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-production
     kubernetes.io/tls-acme: "true"
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd,alphasynthesis-chemscraper-analyze-ip-ratelimit@kubernetescrd
@@ -298,7 +296,6 @@ minio:
     tls: true
     hostname: minioapi.mmli.fastapi.mmli2.ncsa.illinois.edu
     annotations:
-      cert-manager.io/cluster-issuer: letsencrypt-production
       kubernetes.io/tls-acme: "true"
       traefik.ingress.kubernetes.io/router.tls: "true"
       traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
@@ -306,7 +303,6 @@ minio:
     tls: true
     hostname: minio.mmli.fastapi.mmli2.ncsa.illinois.edu
     annotations:
-      cert-manager.io/cluster-issuer: letsencrypt-production
       kubernetes.io/tls-acme: "true"
       traefik.ingress.kubernetes.io/router.tls: "true"
       traefik.ingress.kubernetes.io/router.middlewares: oauth2-proxy-cors-header@kubernetescrd
