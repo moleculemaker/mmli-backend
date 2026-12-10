@@ -60,7 +60,6 @@ def userinfo(access_token) -> dict:
             'sub': username
         }
     except Exception as e:
-        log.debug(f'OAuth2 token verification failed for token={str(access_token)}')
         log.warning(f'OAuth2 token verification failed: {str(e)}')
         pass
 
