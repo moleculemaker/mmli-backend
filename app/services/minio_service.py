@@ -13,7 +13,10 @@ class MinIOService:
     minio_api_baseURL = app_config['minio']['apiBaseUrl']
 
     def __init__(self):
-        log.info(f'Setting up MinIO client: {MINIO_SERVER} {MINIO_ACCESS_KEY}:*********')
+        # The access key is the MinIO root user name, so it is a credential too: log only
+        # whether one is set, never its value.
+        log.info(f'Setting up MinIO client: {MINIO_SERVER} '
+                 f'(access key {"set" if MINIO_ACCESS_KEY else "NOT set"})')
         self.client = Minio(
             MINIO_SERVER,
             access_key=MINIO_ACCESS_KEY,

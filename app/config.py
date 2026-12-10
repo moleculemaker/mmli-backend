@@ -49,7 +49,9 @@ with open(CONFIG_FILEPATH, "r") as server_yaml_file:
             app_config['db'] = {}
             app_config['db']['url'] = secrets_file['database_url']
     except Exception as ex:
-        log.error(f'Failed to load secrets file: {ex}')
+        # Log only the exception type: a YAML parse error quotes the offending line of the
+        # secrets file, and a KeyError names what is missing, so the message can carry secrets.
+        log.error(f'Failed to load secrets file {SECRET_FILEPATH}: {type(ex).__name__}')
 
 log.info(f'Valid job types : {str(JobTypes)}')
 

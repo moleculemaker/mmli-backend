@@ -43,3 +43,26 @@ def test_importing_config_does_not_log_secrets(tmp_path):
     assert "Server configuration" in output
     for value in ("marker-access-key-3f9a", "marker-secret-key-7c21", "marker-hcaptcha-5b8e", "marker-db-password-9d4c"):
         assert value not in output
+
+
+def test_unparseable_secrets_file_does_not_log_its_contents(tmp_path):
+    # A YAML parse error quotes the offending line, so logging the exception message would
+    # print whatever secret sits on that line.
+    secret_file = tmp_path / "secret.yaml"
+    secret_file.write_text('minio_secretKey: "marker-broken-secret-1e6a\n  bad: [indent\n')
+
+    env = {
+        **os.environ,
+        "CONFIG_FILEPATH": str(APP_DIR / "cfg" / "config.yaml"),
+        "SECRET_FILEPATH": str(secret_file),
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-c", "import config"],
+        cwd=APP_DIR, env=env, capture_output=True, text=True, check=True,
+    )
+
+    output = result.stdout + result.stderr
+    assert "Failed to load secrets file" in output
+    assert str(secret_file) in output
+    assert "marker-broken-secret-1e6a" not in output
