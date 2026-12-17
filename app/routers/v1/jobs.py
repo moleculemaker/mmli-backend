@@ -185,6 +185,14 @@ _JOB_RESPONSE = {
 }
 
 
+def _reject_non_finite_json_constant(constant: str):
+    raise ValueError(f'Out-of-range float constant "{constant}" is not valid JSON')
+
+
+def _parse_json_strict(raw_text):
+    return json.loads(raw_text, parse_constant=_reject_non_finite_json_constant)
+
+
 @router.post('/tools/{tool}/jobs', tags=['Jobs'], status_code=201,
              summary='Submit a job',
              responses={201: {'description': 'Job accepted and queued.', **_JOB_RESPONSE}})
@@ -224,7 +232,7 @@ async def submit_job(
     if content_type.startswith('application/json'):
         raw = await request.body()
         try:
-            submitted = json.loads(raw) if raw else {}
+            submitted = _parse_json_strict(raw) if raw else {}
         except ValueError as ex:
             raise ProblemException(
                 400, 'Body is not valid JSON', str(ex), type_uri=INVALID_INPUT,
@@ -232,7 +240,7 @@ async def submit_job(
         uploads: List[UploadFile] = []
     else:
         try:
-            submitted = json.loads(inputs) if inputs else {}
+            submitted = _parse_json_strict(inputs) if inputs else {}
         except ValueError as ex:
             raise ProblemException(
                 400, 'The "inputs" part is not valid JSON', str(ex),

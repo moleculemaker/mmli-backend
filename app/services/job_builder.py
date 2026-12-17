@@ -13,7 +13,8 @@ separate job from making it reusable.
 Several tools rewrite what they were given, which is why both `job_id` and `job_info`
 come back out:
 
-  novostoic-pathways  assembles the `stoic` string its container expects and flattens
+  novostoic-dgpredictor coerces numeric inputs and normalizes keggId novel-molecule metadata into add_info
+  novostoic-pathways    assembles the `stoic` string its container expects and flattens
                       substrate/product, storing the derived form
   somn                canonicalizes SMILES and de-duplicates names, storing the mapping
                       alongside the user's original input
@@ -23,6 +24,7 @@ come back out:
 import csv
 import io
 import json
+import math
 import re
 import traceback
 from dataclasses import dataclass, field
@@ -61,6 +63,83 @@ class InputTooLarge(HTTPException):
 # EZSpecificity input limits (mirror the frontend's MAX_ENZYMES / substrate cap)
 EZSPEC_MAX_ENZYMES = 5
 EZSPEC_MAX_SUBSTRATES = 10
+
+
+def _parse_finite_float(value: Any, field_name: str) -> float:
+    if isinstance(value, bool) or value is None:
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    if isinstance(value, str) and (not value.strip() or '_' in value):
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    if not math.isfinite(parsed):
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    return parsed
+
+
+def _normalize_dgpredictor_job_info(raw_job_info: str) -> str:
+    """Coerce numeric settings and normalize keggId novel-molecule metadata for dGPredictor."""
+    if not isinstance(raw_job_info, str):
+        raise HTTPException(status_code=400, detail='"job_info" must be valid JSON')
+    try:
+        job_config = json.loads(raw_job_info)
+    except (TypeError, ValueError):
+        try:
+            job_config = json.loads(raw_job_info.replace('\\"', '"'))
+        except Exception:
+            raise HTTPException(status_code=400, detail='"job_info" must be valid JSON')
+
+    if not isinstance(job_config, dict):
+        raise HTTPException(status_code=400, detail='"job_info" must be a JSON object')
+
+    for numeric_field in ('ph', 'ionic_strength'):
+        if numeric_field not in job_config:
+            raise HTTPException(status_code=400, detail=f'"job_info" requires "{numeric_field}" for dGPredictor jobs')
+        job_config[numeric_field] = _parse_finite_float(job_config[numeric_field], numeric_field)
+
+    reactions = job_config.get('reactions')
+    if not isinstance(reactions, list) or len(reactions) == 0:
+        raise HTTPException(status_code=400, detail='"job_info" requires a non-empty "reactions" list')
+
+    for reaction in reactions:
+        if not isinstance(reaction, dict):
+            raise HTTPException(status_code=400, detail='Each entry in "reactions" must be a JSON object')
+        rxn_type = reaction.get('type')
+        if rxn_type == 'smiles':
+            if not isinstance(reaction.get('smiles'), str) or not reaction['smiles'].strip():
+                raise HTTPException(status_code=400, detail='Each "smiles" reaction requires a non-empty "smiles" string')
+            continue
+        if rxn_type != 'keggId':
+            raise HTTPException(status_code=400, detail=f'Unsupported reaction "type": {rxn_type!r}')
+        if not isinstance(reaction.get('reaction_keggid'), str) or not reaction['reaction_keggid'].strip():
+            raise HTTPException(status_code=400, detail='Each "keggId" reaction requires a non-empty "reaction_keggid"')
+
+        raw_add_info = reaction.get('add_info')
+        if raw_add_info is not None:
+            if not isinstance(raw_add_info, dict) or not all(
+                isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+                for k, v in raw_add_info.items()
+            ):
+                raise HTTPException(status_code=400, detail='"add_info" must map non-empty string aliases to SMILES/InChI strings')
+
+        mol_num = reaction.get('molecule_number')
+        mol_struct = reaction.get('molecule_inchi_or_smiles')
+        has_num = mol_num is not None
+        has_struct = mol_struct is not None
+        if has_num != has_struct:
+            raise HTTPException(status_code=400, detail='"molecule_number" and "molecule_inchi_or_smiles" must be provided together')
+        if has_num:
+            if not isinstance(mol_num, str) or not mol_num.strip() or not isinstance(mol_struct, str) or not mol_struct.strip():
+                raise HTTPException(status_code=400, detail='"molecule_number" and "molecule_inchi_or_smiles" must be non-empty strings')
+            if raw_add_info:
+                raise HTTPException(status_code=400, detail='"add_info" cannot be combined with legacy novel-molecule fields')
+            reaction['add_info'] = {mol_num.strip(): mol_struct.strip()}
+        elif raw_add_info is None:
+            reaction['add_info'] = {}
+
+    return json.dumps(job_config)
 
 
 @dataclass
@@ -361,10 +440,12 @@ def prepare_job(job_type: str, job_id: str, job_info: str, service: MinIOService
         command = MutagenesisService.build_mutagenesis_job_command(job_id=job_id, job_info=job_config)
 
     elif job_type == JobType.NOVOSTOIC_DGPREDICTOR:
+        normalized_job_info = _normalize_dgpredictor_job_info(job_info)
         if service.ensure_bucket_exists(job_type):
-            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", job_info.replace('\"', '"').encode('utf-8'))
+            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", normalized_job_info.encode('utf-8'))
             if not upload_result:
                 raise HTTPException(status_code=400, detail="Failed to upload file to MinIO")
+        job_info = normalized_job_info
         command = app_config['kubernetes_jobs'][job_type]['command']
 
     elif job_type == JobType.NOVOSTOIC_ENZRANK:
