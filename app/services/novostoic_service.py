@@ -121,15 +121,23 @@ class NovostoicService:
             return None
         data = json.loads(file)
         
-        # enzyme rank runs on smiles, which passed through add_info field with format <component_id>:<smiles>
-        _, smiles = data['addInfo'].split(':')
-        data['primaryPrecursor'] = await validate_chemical(smiles, db)
+        # enzyme rank runs on smiles passed via add_info (<component_id>:<smiles>),
+        # or directly on a KEGG/MetaNetX primary_precursor when addInfo is null.
+        add_info = data.get('addInfo')
+        if add_info and ':' in add_info:
+            _, identifier = add_info.split(':', 1)
+        else:
+            identifier = add_info or data.get('primaryPrecursor')
+        data['primaryPrecursor'] = await validate_chemical(identifier, db) if identifier else None
 
         return data
     
     @staticmethod
     async def dgPredictorResultPostProcess(bucket_name: str, job_id: str, service: MinIOService, db: AsyncSession):
-        results = json.loads(service.get_file(bucket_name, f"{job_id}/out/output.json"))
+        file = service.get_file(bucket_name, f"{job_id}/out/output.json")
+        if not file:
+            return None
+        results = json.loads(file)
         
         molecule_cache = {}
         for result in results:

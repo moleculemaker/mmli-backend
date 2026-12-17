@@ -23,6 +23,7 @@ come back out:
 import csv
 import io
 import json
+import math
 import re
 import traceback
 from dataclasses import dataclass, field
@@ -61,6 +62,48 @@ class InputTooLarge(HTTPException):
 # EZSpecificity input limits (mirror the frontend's MAX_ENZYMES / substrate cap)
 EZSPEC_MAX_ENZYMES = 5
 EZSPEC_MAX_SUBSTRATES = 10
+
+
+def _parse_finite_float(value: Any, field_name: str) -> float:
+    if isinstance(value, bool) or value is None:
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    if not math.isfinite(parsed):
+        raise HTTPException(status_code=400, detail=f'"{field_name}" must be a finite number')
+    return parsed
+
+
+def _normalize_dgpredictor_job_info(raw_job_info: str) -> str:
+    """Coerce numeric settings and normalize keggId novel-molecule metadata for dGPredictor."""
+    try:
+        job_config = json.loads(raw_job_info)
+    except (TypeError, ValueError):
+        try:
+            job_config = json.loads(raw_job_info.replace('\\"', '"'))
+        except Exception:
+            raise HTTPException(status_code=400, detail='"job_info" must be valid JSON')
+
+    if not isinstance(job_config, dict):
+        raise HTTPException(status_code=400, detail='"job_info" must be a JSON object')
+
+    for numeric_field in ('ph', 'ionic_strength'):
+        if numeric_field in job_config:
+            job_config[numeric_field] = _parse_finite_float(job_config[numeric_field], numeric_field)
+
+    reactions = job_config.get('reactions')
+    if isinstance(reactions, list):
+        for reaction in reactions:
+            if not isinstance(reaction, dict):
+                continue
+            if reaction.get('type') == 'keggId' and reaction.get('add_info') is None:
+                mol_num = reaction.get('molecule_number')
+                mol_struct = reaction.get('molecule_inchi_or_smiles')
+                reaction['add_info'] = {mol_num: mol_struct} if mol_num and mol_struct else {}
+
+    return json.dumps(job_config)
 
 
 @dataclass
@@ -361,10 +404,12 @@ def prepare_job(job_type: str, job_id: str, job_info: str, service: MinIOService
         command = MutagenesisService.build_mutagenesis_job_command(job_id=job_id, job_info=job_config)
 
     elif job_type == JobType.NOVOSTOIC_DGPREDICTOR:
+        normalized_job_info = _normalize_dgpredictor_job_info(job_info)
         if service.ensure_bucket_exists(job_type):
-            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", job_info.replace('\"', '"').encode('utf-8'))
+            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", normalized_job_info.encode('utf-8'))
             if not upload_result:
                 raise HTTPException(status_code=400, detail="Failed to upload file to MinIO")
+        job_info = normalized_job_info
         command = app_config['kubernetes_jobs'][job_type]['command']
 
     elif job_type == JobType.NOVOSTOIC_ENZRANK:

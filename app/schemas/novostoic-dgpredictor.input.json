@@ -33,11 +33,17 @@
       "type": "object",
       "required": [
         "type",
-        "reaction_keggid",
-        "molecule_number",
-        "molecule_inchi_or_smiles"
+        "reaction_keggid"
       ],
       "additionalProperties": false,
+      "dependentRequired": {
+        "molecule_number": [
+          "molecule_inchi_or_smiles"
+        ],
+        "molecule_inchi_or_smiles": [
+          "molecule_number"
+        ]
+      },
       "properties": {
         "type": {
           "type": "string",
@@ -54,16 +60,28 @@
           ],
           "description": "Reaction written with KEGG compound ids."
         },
+        "add_info": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "examples": [
+            {
+              "N00001": "InChI=1S/C14H12O/c15-14-8-4-7-13(11-14)10-9-12-5-2-1-3-6-12/h1-11,15H/b10-9+"
+            }
+          ],
+          "description": "Optional mapping from novel-molecule placeholder id (e.g. N00001) to InChI or SMILES string."
+        },
         "molecule_number": {
           "type": "string",
           "examples": [
             "N00001"
           ],
-          "description": "Placeholder id used in the reaction for a molecule absent from KEGG."
+          "description": "Legacy single-molecule placeholder id used in the reaction for a molecule absent from KEGG; normalized into add_info."
         },
         "molecule_inchi_or_smiles": {
           "type": "string",
-          "description": "Structure of that novel molecule, as InChI or SMILES."
+          "description": "Legacy structure for molecule_number, as InChI or SMILES; normalized into add_info."
         }
       }
     }

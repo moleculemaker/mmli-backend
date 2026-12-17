@@ -1,4 +1,4 @@
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 from pydantic import BaseModel
 
 class OptstoicRequestBody(BaseModel):
@@ -32,9 +32,10 @@ class DgPredictorRequestBody(BaseModel):
 
     class ReactionKeggId(BaseModel):
         type: str
-        molecule_number: str
-        molecule_inchi_or_smiles: str
         reaction_keggid: str
+        add_info: Optional[Dict[str, str]] = None
+        molecule_number: Optional[str] = None
+        molecule_inchi_or_smiles: Optional[str] = None
     
     jobId: str
     user_email: str
