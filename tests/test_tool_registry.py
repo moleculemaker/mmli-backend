@@ -263,6 +263,14 @@ class TestSchemasRejectBadInput:
         ("ez-specificity", {"enzymes": [], "substrates": ["CCO"]}),   # too few enzymes
         ("ez-specificity", {"enzymes": [{"filename": "a.pdb"}],
                             "substrates": ["C"] * 11}),      # too many substrates
+        ("novostoic-dgpredictor", {"ph": 7, "ionic_strength": 0.3,
+                                   "reactions": []}),        # empty reactions
+        ("novostoic-dgpredictor", {"ph": 7, "ionic_strength": 0.3,
+                                   "reactions": [{
+                                       "type": "keggId",
+                                       "reaction_keggid": "C00001 <=> C00002",
+                                       "molecule_number": "N00001",
+                                   }]}),                     # half-legacy keggId
     ])
     def test_invalid_payload_is_rejected(self, identifier, payload):
         schema = tool_registry.get_input_schema(identifier)

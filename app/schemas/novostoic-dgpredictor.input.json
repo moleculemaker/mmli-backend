@@ -20,7 +20,10 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Discriminator identifying this as a SMILES reaction."
+          "enum": [
+            "smiles"
+          ],
+          "description": "Discriminator identifying this as a SMILES reaction (\"smiles\")."
         },
         "smiles": {
           "type": "string",
@@ -44,13 +47,19 @@
           "molecule_number"
         ]
       },
+      "not": {
+        "required": [
+          "add_info",
+          "molecule_number"
+        ]
+      },
       "properties": {
         "type": {
           "type": "string",
-          "examples": [
+          "enum": [
             "keggId"
           ],
-          "description": "Discriminator identifying this as a KEGG reaction."
+          "description": "Discriminator identifying this as a KEGG reaction (\"keggId\")."
         },
         "reaction_keggid": {
           "type": "string",
@@ -62,8 +71,12 @@
         },
         "add_info": {
           "type": "object",
+          "propertyNames": {
+            "minLength": 1
+          },
           "additionalProperties": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "examples": [
             {
@@ -74,6 +87,8 @@
         },
         "molecule_number": {
           "type": "string",
+          "minLength": 1,
+          "deprecated": true,
           "examples": [
             "N00001"
           ],
@@ -81,6 +96,8 @@
         },
         "molecule_inchi_or_smiles": {
           "type": "string",
+          "minLength": 1,
+          "deprecated": true,
           "description": "Legacy structure for molecule_number, as InChI or SMILES; normalized into add_info."
         }
       }

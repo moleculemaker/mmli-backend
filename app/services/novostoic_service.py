@@ -115,6 +115,19 @@ class NovostoicService:
         return result
     
     @staticmethod
+    def _fallback_chemical(identifier: str) -> dict:
+        try:
+            svg = draw_chemical_svg(identifier)
+        except Exception:
+            svg = None
+        return {
+            'is_cofactor': False,
+            'type': 'inchi' if identifier.lower().startswith('inchi') else 'smiles',
+            'value': identifier,
+            'structure': svg,
+        }
+
+    @staticmethod
     async def enzRankResultPostProcess(bucket_name: str, job_id: str, service: MinIOService, db: AsyncSession):
         file = service.get_file(bucket_name, f"{job_id}/out/output.json")
         if not file:
@@ -123,12 +136,24 @@ class NovostoicService:
         
         # enzyme rank runs on smiles passed via add_info (<component_id>:<smiles>),
         # or directly on a KEGG/MetaNetX primary_precursor when addInfo is null.
-        add_info = data.get('addInfo')
-        if add_info and ':' in add_info:
-            _, identifier = add_info.split(':', 1)
+        raw_add_info = data.get('addInfo')
+        identifier = None
+        if isinstance(raw_add_info, str):
+            stripped = raw_add_info.strip()
+            if ':' in stripped:
+                _, rhs = stripped.split(':', 1)
+                identifier = rhs.strip() or None
+            elif stripped:
+                identifier = stripped
+        if not identifier:
+            raw_primary = data.get('primaryPrecursor')
+            identifier = raw_primary.strip() if isinstance(raw_primary, str) and raw_primary.strip() else None
+
+        if identifier:
+            resolved = await validate_chemical(identifier, db)
+            data['primaryPrecursor'] = resolved if resolved is not None else NovostoicService._fallback_chemical(identifier)
         else:
-            identifier = add_info or data.get('primaryPrecursor')
-        data['primaryPrecursor'] = await validate_chemical(identifier, db) if identifier else None
+            data['primaryPrecursor'] = None
 
         return data
     
@@ -139,26 +164,35 @@ class NovostoicService:
             return None
         results = json.loads(file)
         
-        molecule_cache = {}
+        validated_cache = {}
+        svg_cache = {}
         for result in results:
+            novel_molecules = result.get('novelMolecules') or {}
+            molecules = result.get('molecules') or {}
             # get info for each molecule
-            for molecule in result['molecules']:
-                y = result['molecules'][molecule]
-                result['molecules'][molecule] = { 'amount': y }
-                if molecule not in result['novelMolecules']:
-                    if not molecule in molecule_cache:
-                        molecule_cache[molecule] = await validate_chemical(molecule, db)
-                    result['molecules'][molecule].update(molecule_cache[molecule])
+            for molecule in molecules:
+                y = molecules[molecule]
+                molecules[molecule] = { 'amount': y }
+                if molecule not in novel_molecules:
+                    if molecule not in validated_cache:
+                        validated_cache[molecule] = await validate_chemical(molecule, db)
+                    if validated_cache[molecule]:
+                        molecules[molecule].update(validated_cache[molecule])
+                    else:
+                        molecules[molecule].update(NovostoicService._fallback_chemical(molecule))
                 else:
-                    value = result['novelMolecules'][molecule]
-                    if not value in molecule_cache:
-                        molecule_cache[value] = draw_chemical_svg(value)
+                    value = novel_molecules[molecule]
+                    if value not in svg_cache:
+                        try:
+                            svg_cache[value] = draw_chemical_svg(value)
+                        except Exception:
+                            svg_cache[value] = None
                         
-                    result['molecules'][molecule].update({
+                    molecules[molecule].update({
                         'is_cofactor': False,
                         'type': 'inchi' if value.lower().startswith('inchi') else 'smiles',
                         'value': value,
-                        'structure': molecule_cache[value],
+                        'structure': svg_cache[value],
                     })
 
         return results
