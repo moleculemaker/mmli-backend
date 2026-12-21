@@ -5,9 +5,11 @@ import pytest
 from fastapi import HTTPException
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
+from sqlmodel import Session, create_engine
 
-from models.enums import JobType
+from models.enums import JobStatus, JobType
 from models.novostoicRequestBodies import DgPredictorRequestBody
+from models.sqlmodel.models import Job
 from routers.v1.jobs import _parse_json_strict
 from services import job_builder, tool_registry
 from services.novostoic_service import NovostoicService
@@ -324,3 +326,74 @@ class TestNovostoicPostProcessing:
             "value": "InChI=1S/bad",
             "structure": None,
         }
+
+
+class TestEnzRankInput:
+    """run_enzrank.py in novostoic-container reads `enzyme_sequences` (a list),
+    `primary_precursor` and an optional `add_info`."""
+
+    TOOL = "novostoic-enzrank"
+    SUBMITTED = {"enzyme_sequence": "A0A4P8WFA8:MTKRVLVTGG", "primary_precursor": "C00149"}
+
+    def _uploaded(self, client, job_id):
+        return client.minio.get_file(self.TOOL, f"{job_id}/in/input.json")
+
+    def test_v1_job_uploads_what_the_container_reads(self, client):
+        resp = client.post(f"/v1/tools/{self.TOOL}/jobs", json=self.SUBMITTED)
+
+        assert resp.status_code == 201
+        assert json.loads(self._uploaded(client, resp.json()["job_id"])) == {
+            "enzyme_sequences": ["A0A4P8WFA8:MTKRVLVTGG"],
+            "primary_precursor": "C00149",
+        }
+
+    def test_v1_inputs_can_be_read_back_and_resubmitted(self, client):
+        job_id = client.post(f"/v1/tools/{self.TOOL}/jobs", json=self.SUBMITTED).json()["job_id"]
+
+        inputs = client.get(f"/v1/jobs/{job_id}").json()["inputs"]
+        assert inputs == self.SUBMITTED
+
+        again = client.post(f"/v1/tools/{self.TOOL}/jobs", json=inputs)
+        assert again.status_code == 201
+        assert self._uploaded(client, again.json()["job_id"]) == self._uploaded(client, job_id)
+
+    def test_v1_results_can_be_read_back(self, client, monkeypatch):
+        job_id = client.post(f"/v1/tools/{self.TOOL}/jobs", json=self.SUBMITTED).json()["job_id"]
+
+        # What run_enzrank.py returns for the uploaded input, with a made-up score.
+        container_input = json.loads(self._uploaded(client, job_id))
+        client.minio.put(self.TOOL, f"{job_id}/out/output.json", json.dumps({
+            "primaryPrecursor": container_input["primary_precursor"],
+            "addInfo": container_input.get("add_info"),
+            "results": [{"enzymeSequence": seq, "activityScore": 0.9}
+                        for seq in container_input["enzyme_sequences"]],
+        }).encode("utf-8"))
+        engine = create_engine(client.sync_db_url)
+        with Session(engine) as session:
+            session.get(Job, job_id).phase = JobStatus.COMPLETED
+            session.commit()
+        engine.dispose()
+        monkeypatch.setattr("services.novostoic_service.validate_chemical",
+                            AsyncMock(return_value={"kegg_id": "C00149"}))
+
+        resp = client.get(f"/v1/jobs/{job_id}/results")
+
+        assert resp.status_code == 200
+        assert resp.json()["results"]["primaryPrecursor"] == {"kegg_id": "C00149"}
+        assert resp.json()["results"]["results"] == [
+            {"enzymeSequence": "A0A4P8WFA8:MTKRVLVTGG", "activityScore": 0.9},
+        ]
+
+    @pytest.mark.parametrize("job_info", [
+        # The shape the novoStoic frontend sends
+        '{"primary_precursor":"N00001","add_info":"N00001:O=C(O)C[C@H](O)C(=O)O",'
+        '"enzyme_sequences":["A:MTK","B:MKV"],"user_input_map":{"A:MTK":">A\\nMTK"}}',
+        '{\\"primary_precursor\\":\\"N00001\\",\\"enzyme_sequences\\":[\\"A:MTK\\"]}',
+    ], ids=["frontend", "escaped-quotes"])
+    def test_legacy_payload_is_uploaded_and_stored_unchanged(self, client, job_info):
+        resp = client.post(f"/{self.TOOL}/jobs",
+                           json={"job_id": "legacy-er", "email": "", "job_info": job_info})
+
+        assert resp.status_code == 201
+        assert self._uploaded(client, "legacy-er") == job_info.encode("utf-8")
+        assert resp.json()["job_info"] == job_info
