@@ -1,5 +1,5 @@
-from typing import Dict, List, Union
-from pydantic import BaseModel
+from typing import Dict, List, Literal, Optional, Union
+from pydantic import BaseModel, Field, model_validator
 
 class OptstoicRequestBody(BaseModel):
     jobId: str
@@ -27,21 +27,36 @@ class NovostoicRequestBody(BaseModel):
 
 class DgPredictorRequestBody(BaseModel):
     class ReactionSmiles(BaseModel):
-        type: str
-        smiles: str
+        type: Literal["smiles"]
+        smiles: str = Field(min_length=1)
 
     class ReactionKeggId(BaseModel):
-        type: str
-        molecule_number: str
-        molecule_inchi_or_smiles: str
-        reaction_keggid: str
+        type: Literal["keggId"]
+        reaction_keggid: str = Field(min_length=1)
+        add_info: Optional[Dict[str, str]] = None
+        molecule_number: Optional[str] = Field(default=None, min_length=1)
+        molecule_inchi_or_smiles: Optional[str] = Field(default=None, min_length=1)
+
+        @model_validator(mode="after")
+        def validate_novel_molecule_fields(self):
+            has_num = self.molecule_number is not None
+            has_struct = self.molecule_inchi_or_smiles is not None
+            if has_num != has_struct:
+                raise ValueError(
+                    "molecule_number and molecule_inchi_or_smiles must be provided together"
+                )
+            if self.add_info is not None and has_num:
+                raise ValueError(
+                    "add_info cannot be combined with legacy molecule_number/molecule_inchi_or_smiles"
+                )
+            return self
     
     jobId: str
     user_email: str
 
     ph: float
     ionic_strength: float
-    reactions: List[Union[ReactionSmiles, ReactionKeggId]]
+    reactions: List[Union[ReactionSmiles, ReactionKeggId]] = Field(min_length=1)
 
 
 class EnzRankRequestBody(BaseModel):
