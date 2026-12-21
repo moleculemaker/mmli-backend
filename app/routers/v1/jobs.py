@@ -185,12 +185,11 @@ _JOB_RESPONSE = {
 }
 
 
-def _reject_non_finite_json_constant(constant: str):
-    raise ValueError(f'Out-of-range float constant "{constant}" is not valid JSON')
-
-
 def _parse_json_strict(raw_text):
-    return json.loads(raw_text, parse_constant=_reject_non_finite_json_constant)
+    # Python accepts NaN and +/-Infinity, and reads 1e999 as inf. None can be rendered
+    # back into a JSON response.
+    return json.loads(raw_text, parse_constant=generic_job.reject_constant,
+                      parse_float=generic_job.finite_float)
 
 
 @router.post('/tools/{tool}/jobs', tags=['Jobs'], status_code=201,

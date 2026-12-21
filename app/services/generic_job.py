@@ -55,11 +55,11 @@ def _error(pointer: str, detail: str) -> Dict[str, str]:
     return {'pointer': pointer, 'detail': detail}
 
 
-def _reject_constant(name: str) -> None:
+def reject_constant(name: str) -> None:
     raise ValueError(f'{name} is not a JSON value')
 
 
-def _finite_float(text: str) -> float:
+def finite_float(text: str) -> float:
     value = float(text)
     if not math.isfinite(value):
         raise ValueError(f'{text} is out of range for a JSON number')
@@ -85,7 +85,7 @@ def read_results(service: MinIOService, job_type: str, job_id: str) -> Optional[
     try:
         # Python accepts NaN and +/-Infinity, and reads 1e999 as inf. None can be rendered
         # back into a JSON response.
-        results = json.loads(content, parse_constant=_reject_constant, parse_float=_finite_float)
+        results = json.loads(content, parse_constant=reject_constant, parse_float=finite_float)
     except (ValueError, RecursionError) as ex:
         # RecursionError: nesting deeper than the parser's stack, which is not valid JSON
         # for any purpose here

@@ -159,6 +159,12 @@ class TestDgPredictorSchemaAndNormalization:
         assert uploaded["reactions"][0]["add_info"] == {"N00001": "InChI=1S/C14H12O"}
         assert uploaded["reactions"][1]["add_info"] == {}
 
+        # The stored job_info is what GET /v1/jobs/{id} returns, so it must be accepted back.
+        assert _validate_dgpredictor(uploaded) == []
+        resubmitted = job_builder.prepare_job(
+            JobType.NOVOSTOIC_DGPREDICTOR, "job-dg-2", prepared.job_info, fake_minio)
+        assert json.loads(resubmitted.job_info) == uploaded
+
     def test_prepare_job_preserves_zero_and_rejects_invalid_inputs(self, fake_minio):
         zero_raw = json.dumps({
             "ph": "0",
@@ -201,9 +207,11 @@ class TestDgPredictorSchemaAndNormalization:
             assert exc_info.value.status_code == 400
 
     def test_v1_strict_json_parser_rejects_nan_and_infinity(self):
-        for bad_json in ['{"ph": NaN}', '{"ph": Infinity}', '{"ph": -Infinity}']:
-            with pytest.raises(Exception):
+        for bad_json in ['{"ph": NaN}', '{"ph": Infinity}', '{"ph": -Infinity}',
+                         '{"ph": 1e999}', '{"ph": -1e999}']:
+            with pytest.raises(ValueError):
                 _parse_json_strict(bad_json)
+        assert _parse_json_strict('{"ph": 7.5, "n": 3}') == {"ph": 7.5, "n": 3}
 
 
 class TestNovostoicPostProcessing:
@@ -246,6 +254,7 @@ class TestNovostoicPostProcessing:
         )
         validate_mock.assert_awaited_once_with("O=C(O)C", None)
         assert out["primaryPrecursor"] == {
+            "name": "O=C(O)C",
             "is_cofactor": False,
             "type": "smiles",
             "value": "O=C(O)C",
@@ -302,6 +311,7 @@ class TestNovostoicPostProcessing:
         )
         assert out[0]["molecules"]["CCO"] == {
             "amount": -1,
+            "name": "CCO",
             "is_cofactor": False,
             "type": "smiles",
             "value": "CCO",

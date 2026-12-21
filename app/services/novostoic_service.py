@@ -121,6 +121,7 @@ class NovostoicService:
         except Exception:
             svg = None
         return {
+            'name': identifier,
             'is_cofactor': False,
             'type': 'inchi' if identifier.lower().startswith('inchi') else 'smiles',
             'value': identifier,

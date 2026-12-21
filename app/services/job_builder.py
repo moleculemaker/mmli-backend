@@ -138,6 +138,10 @@ def _normalize_dgpredictor_job_info(raw_job_info: str) -> str:
             reaction['add_info'] = {mol_num.strip(): mol_struct.strip()}
         elif raw_add_info is None:
             reaction['add_info'] = {}
+        # The stored job_info is what clients read back and resubmit, and both the schema
+        # and the check above reject a reaction carrying the two forms together.
+        reaction.pop('molecule_number', None)
+        reaction.pop('molecule_inchi_or_smiles', None)
 
     return json.dumps(job_config)
 
