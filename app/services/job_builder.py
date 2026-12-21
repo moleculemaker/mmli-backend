@@ -146,6 +146,23 @@ def _normalize_dgpredictor_job_info(raw_job_info: str) -> str:
     return json.dumps(job_config)
 
 
+def _enzrank_container_input(job_info: str) -> str:
+    """Give the container the `enzyme_sequences` list it reads.
+
+    The published schema takes a single `enzyme_sequence`. Only the uploaded input.json is
+    translated: job_info is stored as submitted, so it can be posted back to /v1. Anything
+    else, such as the novoStoic frontend's payload, is uploaded unchanged.
+    """
+    try:
+        job_config = json.loads(job_info)
+    except ValueError:
+        return job_info
+    if not isinstance(job_config, dict) or 'enzyme_sequence' not in job_config or 'enzyme_sequences' in job_config:
+        return job_info
+    job_config['enzyme_sequences'] = [job_config.pop('enzyme_sequence')]
+    return json.dumps(job_config)
+
+
 @dataclass
 class PreparedJob:
     """Everything needed to launch a job, after per-tool preparation."""
@@ -454,7 +471,7 @@ def prepare_job(job_type: str, job_id: str, job_info: str, service: MinIOService
 
     elif job_type == JobType.NOVOSTOIC_ENZRANK:
         if service.ensure_bucket_exists(job_type):
-            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", job_info.replace('\"', '"').encode('utf-8'))
+            upload_result = service.upload_file(job_type, f"/{job_id}/in/input.json", _enzrank_container_input(job_info).encode('utf-8'))
             if not upload_result:
                 raise HTTPException(status_code=400, detail="Failed to upload file to MinIO")
         command = app_config['kubernetes_jobs'][job_type]['command']
